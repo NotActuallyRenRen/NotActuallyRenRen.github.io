@@ -57,8 +57,28 @@ const $ = id => document.getElementById(id);
 if (/^[a-z0-9][a-z0-9-]*$/i.test(CONFIG.goatCode) && !CONFIG.goatCode.startsWith('YOUR_')) {
   const base = `https://${CONFIG.goatCode}.goatcounter.com`;
   const tracker = document.createElement('script'); tracker.async = true; tracker.src='https://gc.zgo.at/count.js'; tracker.dataset.goatcounter=base+'/count'; document.head.append(tracker);
-  fetch(base+'/counter/TOTAL.json').then(r=>{if(!r.ok)throw Error('Counter unavailable');return r.json()}).then(d=>{$('visit-total').textContent=d.count ?? '—'}).catch(()=>{$('visit-total').title='Counter unavailable or not enabled yet'});
+
 }
+// Count one successful page load, without storing a visitor identity.
+(async function recordVisit() {
+  const total = $('visit-total');
+  total.textContent = '—';
+  try {
+    const response = await fetch(CONFIG.supabaseUrl + '/rest/v1/rpc/record_portfolio_visit', {
+      method: 'POST',
+      headers: { apikey: CONFIG.supabaseKey, 'Content-Type': 'application/json' },
+      body: '{}', keepalive: true, cache: 'no-store'
+    });
+    if (!response.ok) throw new Error('Visit counter unavailable');
+    const count = await response.json();
+    if ((typeof count !== 'number' && typeof count !== 'string') || !/^\d+$/.test(String(count))) throw new Error('Invalid counter response');
+    total.textContent = BigInt(count).toLocaleString('en-US');
+    total.title = 'Total recorded page loads since the live counter was enabled';
+  } catch (error) {
+    total.textContent = '—';
+    total.title = 'Visit counter unavailable; try again when the service is online';
+  }
+})();
 let db, adminDb, isAdmin = false;
 const setStatus=(id,msg)=>{$(id).textContent=msg};
 const create=(tag, text, cls)=>{const e=document.createElement(tag); if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
